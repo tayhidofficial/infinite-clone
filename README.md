@@ -51,16 +51,29 @@ Other cloners lock unlimited clones behind a paid Pro plan. Infinite Clone gives
 
 🚧 **In active development.** The first release is coming — star this repo to follow progress. The landing page is live at **[tayhidofficial.github.io/infinite-clone](https://tayhidofficial.github.io/infinite-clone/)**.
 
-## Developer
-
-**Md Tayhid Hasan** — Developer / Bridging Botany with Computer Science & Technology
+## 👨‍💻 Developer
 
 <div align="center">
 
-[![GitHub](https://img.shields.io/badge/GitHub-tayhidofficial-181717?style=for-the-badge&logo=github)](https://github.com/tayhidofficial)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-tayhidofficial-0a66c2?style=for-the-badge&logo=linkedin)](https://www.linkedin.com/in/tayhidofficial)
-[![YouTube](https://img.shields.io/badge/YouTube-@tayhidofficial-ff0000?style=for-the-badge&logo=youtube)](https://www.youtube.com/@tayhidofficial)
-[![Facebook](https://img.shields.io/badge/Facebook-tayhidofficial-1877f2?style=for-the-badge&logo=facebook)](https://www.facebook.com/tayhidofficial)
-[![Instagram](https://img.shields.io/badge/Instagram-@tayhidofficial-e4405f?style=for-the-badge&logo=instagram)](https://www.instagram.com/tayhidofficial)
+<img src="docs/assets/developer.png" alt="Md Tayhid Hasan" width="110">
+
+**Md Tayhid Hasan** · @tayhidofficial
+
+Developer from Bangladesh, combining Botany and Computer Science & Technology
+to build free, useful tools for everyday phone life — no ads, and no paywall
+for the basics.
+
+<a href="https://github.com/tayhidofficial"><img src="docs/assets/icon-github.png" alt="GitHub" width="52"></a>&nbsp;&nbsp;
+<a href="https://www.linkedin.com/in/tayhidofficial"><img src="docs/assets/icon-linkedin.png" alt="LinkedIn" width="52"></a>&nbsp;&nbsp;
+<a href="https://orcid.org/0009-0000-3300-8736"><img src="docs/assets/icon-orcid.png" alt="ORCID" width="52"></a>&nbsp;&nbsp;
+<a href="https://tayhidofficial.github.io"><img src="docs/assets/icon-portfolio.png" alt="Portfolio" width="52"></a>
+
+</div>
+
+---
+
+<div align="center">
+
+Found a bug? Please open an issue on this repository.
 
 </div>
