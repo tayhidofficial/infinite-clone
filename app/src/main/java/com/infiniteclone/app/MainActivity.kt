@@ -1,15 +1,27 @@
 package com.infiniteclone.app
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
-import android.widget.ArrayAdapter
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
 import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.SearchView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import kotlin.concurrent.thread
@@ -20,75 +32,329 @@ import kotlin.concurrent.thread
  */
 class MainActivity : AppCompatActivity() {
 
+    private enum class Filter { ALL, FAVORITES, RECENT }
+
     private lateinit var store: CloneStore
-    private lateinit var listView: ListView
+    private lateinit var content: LinearLayout
     private var clones: List<CloneProfile> = emptyList()
-    private var searchQuery: String = ""
+    private var query: String = ""
     private var showHidden: Boolean = false
+    private var filter: Filter = Filter.ALL
+    private var selectedGroup: String? = null
     private var pendingBackupClone: CloneProfile? = null
     private var pendingRestoreClone: CloneProfile? = null
+    private var pendingIntruderClone: CloneProfile? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = CloneStore(this)
         title = getString(R.string.app_name)
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val search = SearchView(this).apply {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(8))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(this@MainActivity).apply {
+                text = getString(R.string.app_name)
+                textSize = 24f
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = getString(R.string.tagline)
+                textSize = 14f
+                alpha = 0.7f
+            })
+        })
+        header.addView(Button(this).apply {
+            text = "Settings"
+            setOnClickListener { showSettings() }
+        })
+        root.addView(header)
+
+        root.addView(SearchView(this).apply {
             queryHint = "Search clones, groups, packages"
+            isIconifiedByDefault = false
             setOnQueryTextListener(object : SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(text: String?) = true
                 override fun onQueryTextChange(text: String?): Boolean {
-                    searchQuery = text.orEmpty()
+                    query = text.orEmpty()
                     refresh()
                     return true
                 }
             })
+        })
+
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun chip(label: String, action: () -> Unit) = Button(this).apply {
+            text = label
+            setOnClickListener { action() }
         }
-        listView = ListView(this)
-        root.addView(search)
-        root.addView(listView)
+        chips.addView(chip("All clones") {
+            filter = Filter.ALL; selectedGroup = null; refresh()
+        })
+        chips.addView(chip("Favorites") {
+            filter = Filter.FAVORITES; selectedGroup = null; refresh()
+        })
+        chips.addView(chip("Recent") {
+            filter = Filter.RECENT; selectedGroup = null; refresh()
+        })
+        chips.addView(chip("Groups") { showGroupPicker() })
+        root.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chips)
+        })
+
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
+            )
+            addView(content)
+        })
         setContentView(root)
         refresh()
     }
 
+    private fun visibleClones(): List<CloneProfile> {
+        var result = store.search(query, includeHidden = showHidden)
+        selectedGroup?.let { group -> result = result.filter { it.group == group } }
+        result = when (filter) {
+            Filter.ALL -> result
+            Filter.FAVORITES -> result.filter { it.favorite }
+            Filter.RECENT -> result.sortedByDescending { it.lastUsedAtMillis }
+        }
+        return result
+    }
+
     private fun refresh() {
-        clones = store.search(searchQuery, includeHidden = showHidden)
-        val labels = clones.map { clone ->
-            val badges = buildString {
-                if (clone.favorite) append(" ★")
-                if (clone.state == CloneState.FROZEN) append(" · frozen")
-                if (clone.state == CloneState.GUEST) append(" · guest")
-                if (clone.hidden) append(" · hidden")
-                if (clone.liteMode) append(" · lite")
-                clone.group?.let { append(" · $it") }
+        clones = visibleClones()
+        content.removeAllViews()
+        val total = store.list().size
+        content.addView(TextView(this).apply {
+            text = when {
+                selectedGroup != null -> "Group: $selectedGroup · ${clones.size} shown"
+                filter == Filter.FAVORITES -> "Favorites · ${clones.size} shown"
+                filter == Filter.RECENT -> "Recent · ${clones.size} shown"
+                else -> "$total clone${if (total == 1) "" else "s"} · tap to open, long-press for options"
             }
-            "${clone.displayName}$badges\n${clone.sourcePackage} · " +
-                "${StorageManager.formatBytes(store.storageBytes(clone.id))} isolated"
-        } + listOf(
-            "+ Clone an app",
-            "+ Batch clone",
-            "+ Guest clone",
+            textSize = 13f
+            alpha = 0.7f
+            setPadding(0, dp(8), 0, dp(8))
+        })
+
+        if (clones.isEmpty()) {
+            content.addView(emptyState(total == 0))
+        } else {
+            clones.forEach { content.addView(cloneCard(it)) }
+        }
+
+        content.addView(TextView(this).apply {
+            text = "Create and manage"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(20), 0, dp(8))
+        })
+        val actions = listOf(
+            "Clone an app", "Batch clone", "Guest clone",
             if (showHidden) "Hide hidden clones" else "Show hidden clones",
-            "Storage manager",
-            "Usage report",
-            "Battery / RAM (measured)",
-            "Presets",
-            "Check for updates (GitHub)",
+            "Storage manager", "Usage report", "Battery / RAM (measured)",
+            "Presets", "Settings", "Check for updates (GitHub)",
         )
-        listView.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
-        listView.setOnItemClickListener { _, _, position, _ ->
-            when {
-                position < clones.size -> openClone(clones[position])
-                else -> onFooterAction(position - clones.size)
+        actions.forEachIndexed { index, label ->
+            content.addView(Button(this).apply {
+                text = label
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(6) }
+                setOnClickListener { onFooterAction(index) }
+            })
+        }
+    }
+
+    private fun emptyState(noClonesAtAll: Boolean): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(32), dp(16), dp(32))
+            background = cardBackground()
+            addView(TextView(this@MainActivity).apply {
+                text = if (noClonesAtAll) "No clones yet" else "Nothing matches"
+                textSize = 18f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = if (noClonesAtAll) {
+                    "Clone an installed app to create its own isolated space."
+                } else {
+                    "Try a different search or filter."
+                }
+                gravity = Gravity.CENTER
+                alpha = 0.7f
+                setPadding(0, dp(6), 0, dp(14))
+            })
+            if (noClonesAtAll) {
+                addView(Button(this@MainActivity).apply {
+                    text = "Clone an app"
+                    setOnClickListener { showAppPicker(guest = false) }
+                })
             }
         }
-        listView.setOnItemLongClickListener { _, _, position, _ ->
-            if (position < clones.size) {
-                showCloneActions(clones[position])
-                true
-            } else false
+
+    private fun cloneCard(clone: CloneProfile): View {
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = cardBackground()
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(10) }
+            isClickable = true
+            isLongClickable = true
+            setOnClickListener { openClone(clone) }
+            setOnLongClickListener { showCloneActions(clone); true }
+
+            // Badge: the clone's chosen color with its initial.
+            addView(TextView(this@MainActivity).apply {
+                text = clone.displayName.trim().firstOrNull()?.uppercase() ?: "?"
+                textSize = 20f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(clone.badgeColorArgb)
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+            })
+
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
+                ).apply { marginStart = dp(14) }
+                addView(TextView(this@MainActivity).apply {
+                    text = clone.displayName + if (clone.favorite) "  ★" else ""
+                    textSize = 17f
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "${clone.sourcePackage} · " +
+                        "${StorageManager.formatBytes(store.storageBytes(clone.id))} isolated"
+                    textSize = 13f
+                    alpha = 0.7f
+                })
+                val tags = buildList {
+                    if (clone.state == CloneState.FROZEN) add("Frozen")
+                    if (clone.state == CloneState.GUEST) add("Guest")
+                    if (clone.hidden) add("Hidden")
+                    if (clone.liteMode) add("Lite")
+                    clone.group?.let { add(it) }
+                    if (clone.lastUsedAtMillis > 0) {
+                        add("Last used " + android.text.format.DateUtils
+                            .getRelativeTimeSpanString(clone.lastUsedAtMillis))
+                    }
+                }
+                if (tags.isNotEmpty()) {
+                    addView(TextView(this@MainActivity).apply {
+                        text = tags.joinToString("  ·  ")
+                        textSize = 12f
+                        setTextColor(if (dark) Color.LTGRAY else Color.DKGRAY)
+                        setPadding(0, dp(4), 0, 0)
+                    })
+                }
+            })
+
+            addView(TextView(this@MainActivity).apply {
+                text = "›"
+                textSize = 24f
+                alpha = 0.5f
+            })
         }
+    }
+
+    private fun cardBackground(): GradientDrawable {
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(16).toFloat()
+            setColor(if (dark) Color.parseColor("#23262B") else Color.WHITE)
+            setStroke(dp(1), if (dark) Color.parseColor("#3A3F47") else Color.parseColor("#E2E5EA"))
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun showGroupPicker() {
+        val groups = store.groups()
+        if (groups.isEmpty()) {
+            toast("No groups yet. Long-press a clone and choose Group.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Groups")
+            .setItems(groups.toTypedArray()) { _, which ->
+                selectedGroup = groups[which]
+                filter = Filter.ALL
+                refresh()
+            }
+            .setNegativeButton("All clones") { _, _ ->
+                selectedGroup = null; refresh()
+            }
+            .show()
+    }
+
+    private fun showSettings() {
+        val permission = if (IntruderSelfie.hasCameraPermission(this)) {
+            "Camera permission: granted"
+        } else {
+            "Camera permission: not granted"
+        }
+        val items = arrayOf(
+            "Intruder selfie privacy notice",
+            permission,
+            if (showHidden) "Hide hidden clones" else "Show hidden clones",
+            "About Infinite Clone $CURRENT_VERSION",
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Settings")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showTextDialog("Intruder selfie privacy", IntruderSelfie.PRIVACY_NOTICE)
+                    1 -> {
+                        if (IntruderSelfie.hasCameraPermission(this)) {
+                            toast("Camera permission is already granted.")
+                        } else {
+                            requestPermissions(
+                                arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA,
+                            )
+                        }
+                    }
+                    2 -> { showHidden = !showHidden; refresh() }
+                    3 -> showTextDialog(
+                        "About Infinite Clone",
+                        "Version $CURRENT_VERSION\nOne app, endless copies.\n" +
+                            "Free and open source. No ads. No root required.\n" +
+                            "Intruder selfie is off by default and is set per clone " +
+                            "(long-press a clone).",
+                    )
+                }
+            }
+            .show()
     }
 
     private fun onFooterAction(index: Int) {
@@ -102,7 +368,8 @@ class MainActivity : AppCompatActivity() {
                 .ifEmpty { "No clones yet." })
             6 -> showProcessStats()
             7 -> showPresets()
-            8 -> checkGitHubUpdate()
+            8 -> showSettings()
+            9 -> checkGitHubUpdate()
         }
     }
 
@@ -165,7 +432,7 @@ class MainActivity : AppCompatActivity() {
             if (clone.state == CloneState.FROZEN) "Unfreeze" else "Freeze",
             "Add shortcut", "Set PIN", "Remove PIN",
             "Disguise / fake crash", "Notifications on/off", "Lite Mode on/off",
-            "Keep-alive on/off", "Screenshot block on/off", "Intruder selfie on/off",
+            "Keep-alive on/off", "Screenshot block on/off", "Intruder selfie",
             "Network policy", "Force dark / language / font", "Usage limit",
             "Save as preset", "Apply preset",
             "Backup (zip)", "Restore (zip)", "Copy data to another clone",
@@ -216,7 +483,7 @@ class MainActivity : AppCompatActivity() {
                 else if (store.list().none { it.keepAlive }) KeepAliveService.stop(this)
             }
             "Screenshot block on/off" -> toggle(clone) { it.copy(screenshotBlock = !it.screenshotBlock) }
-            "Intruder selfie on/off" -> {
+            "Intruder selfie" -> {
                 toggle(clone) { it.copy(intruderSelfie = !it.intruderSelfie) }
                 toast("Failed unlocks are logged; photo capture needs camera permission and the capture screen.")
             }
@@ -272,6 +539,131 @@ class MainActivity : AppCompatActivity() {
         val updated = store.update(clone.id, transform)
         refresh()
         return updated
+    }
+
+    private fun showIntruderSettings(clone: CloneProfile) {
+        val photos = IntruderSelfie.photos(store, clone.id)
+        val items = arrayOf(
+            if (clone.intruderSelfie) "Turn intruder selfie off" else "Turn intruder selfie on",
+            "Privacy notice",
+            "View intruder photos (${photos.size})",
+            "Delete intruder photos and log",
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Intruder selfie: ${clone.displayName}")
+            .setMessage(
+                if (clone.intruderSelfie) {
+                    "On. A failed PIN or biometric unlock takes one front-camera " +
+                        "photo, stored only in this clone's private space."
+                } else {
+                    "Off. No photo is taken on a failed unlock."
+                }
+            )
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> if (clone.intruderSelfie) {
+                        store.update(clone.id) { it.copy(intruderSelfie = false) }
+                        toast("Intruder selfie off for ${clone.displayName}.")
+                        refresh()
+                    } else {
+                        enableIntruderSelfie(clone)
+                    }
+                    1 -> showTextDialog("Intruder selfie privacy", IntruderSelfie.PRIVACY_NOTICE)
+                    2 -> showIntruderPhotos(clone)
+                    3 -> {
+                        val deleted = IntruderSelfie.photos(store, clone.id)
+                            .count { it.delete() }
+                        IntruderSelfie.logFile(store, clone.id).delete()
+                        toast("Deleted $deleted photo(s) and the attempt log.")
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun enableIntruderSelfie(clone: CloneProfile) {
+        AlertDialog.Builder(this)
+            .setTitle("Turn on intruder selfie?")
+            .setMessage(IntruderSelfie.PRIVACY_NOTICE)
+            .setPositiveButton("I understand, turn on") { _, _ ->
+                when {
+                    !IntruderSelfie.hasFrontCamera(this) ->
+                        toast("This device has no front camera, so intruder selfie cannot be used.")
+                    IntruderSelfie.hasCameraPermission(this) -> {
+                        store.update(clone.id) { it.copy(intruderSelfie = true) }
+                        toast("Intruder selfie on for ${clone.displayName}.")
+                        refresh()
+                    }
+                    else -> {
+                        pendingIntruderClone = clone
+                        requestPermissions(
+                            arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA,
+                        )
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showIntruderPhotos(clone: CloneProfile) {
+        val photos = IntruderSelfie.photos(store, clone.id)
+        if (photos.isEmpty()) {
+            toast("No intruder photos for ${clone.displayName}.")
+            return
+        }
+        val labels = photos.map { file ->
+            android.text.format.DateFormat.format("yyyy-MM-dd HH:mm:ss", file.lastModified())
+                .toString()
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Intruder photos: ${clone.displayName}")
+            .setItems(labels) { _, which ->
+                val bitmap = BitmapFactory.decodeFile(photos[which].absolutePath)
+                if (bitmap == null) {
+                    toast("This photo could not be opened.")
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle(labels[which])
+                        .setView(ImageView(this).apply {
+                            setImageBitmap(bitmap)
+                            adjustViewBounds = true
+                        })
+                        .setPositiveButton("Close", null)
+                        .setNegativeButton("Delete photo") { _, _ ->
+                            photos[which].delete()
+                            toast("Photo deleted.")
+                        }
+                        .show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_CAMERA) return
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        val clone = pendingIntruderClone
+        pendingIntruderClone = null
+        when {
+            granted && clone != null -> {
+                store.update(clone.id) { it.copy(intruderSelfie = true) }
+                toast("Camera permission granted. Intruder selfie on for ${clone.displayName}.")
+                refresh()
+            }
+            granted -> toast("Camera permission granted.")
+            clone != null -> toast(
+                "Camera permission denied. Intruder selfie stays off; " +
+                    "failed unlocks will only be logged."
+            )
+            else -> toast("Camera permission denied.")
+        }
     }
 
     private fun showBadgePicker(clone: CloneProfile) {
@@ -536,8 +928,9 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     companion object {
-        const val CURRENT_VERSION = "0.2.0"
+        const val CURRENT_VERSION = "0.4.0"
         private const val REQUEST_BACKUP = 41
         private const val REQUEST_RESTORE = 42
+        private const val REQUEST_CAMERA = 43
     }
 }

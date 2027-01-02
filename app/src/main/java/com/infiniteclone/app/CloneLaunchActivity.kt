@@ -20,6 +20,7 @@ class CloneLaunchActivity : AppCompatActivity() {
 
     private lateinit var store: CloneStore
     private lateinit var clone: CloneProfile
+    private var biometricFailureCaptured: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,9 +70,12 @@ class CloneLaunchActivity : AppCompatActivity() {
                 if (pinStore.verify(clone.id, pin) || pinStore.verify(null, pin)) {
                     openClone()
                 } else {
-                    val note = AttemptLogIntruderCapture(store).onFailedUnlock(clone)
-                    toast("Wrong PIN. $note")
-                    finish()
+                    // Stay in the foreground until capture finishes so the
+                    // camera is never used from the background.
+                    IntruderSelfie.onFailedUnlock(this, store, clone, "wrong PIN") { note ->
+                        toast("Wrong PIN. $note")
+                        finish()
+                    }
                 }
             }
             .setNegativeButton("Cancel") { _, _ -> finish() }
@@ -82,6 +86,15 @@ class CloneLaunchActivity : AppCompatActivity() {
                 this, "Unlock ${clone.displayName}",
                 onSuccess = { dialog.dismiss(); openClone() },
                 onError = { /* PIN entry remains available */ },
+                onFailedAttempt = {
+                    // One photo per unlock screen, however many failed tries.
+                    if (!biometricFailureCaptured) {
+                        biometricFailureCaptured = true
+                        IntruderSelfie.onFailedUnlock(
+                            this, store, clone, "failed biometric unlock",
+                        ) { note -> toast(note) }
+                    }
+                },
             )
         }
     }

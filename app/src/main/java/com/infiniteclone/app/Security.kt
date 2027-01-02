@@ -7,7 +7,6 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
 import android.view.WindowManager
-import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -79,6 +78,7 @@ object BiometricGate {
         title: String,
         onSuccess: () -> Unit,
         onError: (String) -> Unit,
+        onFailedAttempt: () -> Unit = {},
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             onError("Biometrics require Android 9 or newer; use PIN.")
@@ -93,6 +93,7 @@ object BiometricGate {
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
                 override fun onAuthenticationError(code: Int, message: CharSequence) = onError(message.toString())
+                override fun onAuthenticationFailed() = onFailedAttempt()
             },
         )
     }
@@ -106,28 +107,5 @@ object ScreenshotBlock {
         } else {
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
-    }
-}
-
-/**
- * Intruder-selfie hook. Failed-unlock attempts are always logged with a
- * timestamp in the clone's isolated tree. Photo capture itself needs the
- * CAMERA permission and a foreground capture activity; until that screen is
- * wired and permission is granted, [capture] records the attempt and
- * reports that no photo was taken. It never captures silently in the
- * background.
- */
-interface IntruderSelfieCapture {
-    fun onFailedUnlock(clone: CloneProfile): String
-}
-
-class AttemptLogIntruderCapture(private val store: CloneStore) : IntruderSelfieCapture {
-    override fun onFailedUnlock(clone: CloneProfile): String {
-        if (!clone.intruderSelfie) return "Intruder selfie is off for this clone."
-        val log = File(store.cloneRoot(clone.id), "intruder_attempts.log")
-        log.parentFile?.mkdirs()
-        log.appendText("${System.currentTimeMillis()} failed unlock\n")
-        return "Failed unlock logged. Photo capture requires camera permission " +
-            "and the capture screen; no photo was taken."
     }
 }

@@ -1,6 +1,7 @@
 # Infinite Clone — Delivery Report (complete Expert-vai share, 2027-01-02)
 
-Version: 0.2.0 (versionCode 2). Free, open source (MIT), no ads, no
+Version: 0.4.0 (versionCode 4). Expert-vai share on top of the
+reviewer-verified v0.3.0 CI build. Free, open source (MIT), no ads, no
 secrets, no root. Logo untouched (not embedded in this package; owner
 places the exact unedited logo). No GitHub upload/publish in this share.
 
@@ -35,9 +36,15 @@ places the exact unedited logo). No GitHub upload/publish in this share.
 21. Batch clone — multi-select creation in one pass.
 22. Explicit copy/transfer — only user-initiated copy crosses isolation.
 23. Screenshot block — FLAG_SECURE on clone screens.
-24. Intruder selfie — failed-unlock attempt logging hook in the clone
-    tree; photo capture requires camera permission + capture screen and
-    is not claimed until wired (no silent background capture).
+24. Intruder selfie — REAL Camera2 front-camera capture on failed PIN or
+    biometric unlock (one photo per unlock screen for biometric). Off by
+    default per clone; enabling shows a privacy notice first, then asks
+    CAMERA permission; denial keeps it off. Photos + timestamped log live
+    only in the clone's private tree (`files/intruder/`,
+    `files/intruder_attempts.log`); no upload, share or gallery. View and
+    delete photos from the clone's Intruder selfie menu. No front camera /
+    permission denied / camera error = no photo, logged honestly. Capture
+    runs while the unlock screen is foreground; never in background.
 25. Battery/RAM — real measured process PSS, device RAM, battery %;
     per-clone attribution needs Phase 2 separate processes. No estimates.
 26. Keep-alive — foreground service with visible notification; OEM
@@ -64,16 +71,24 @@ places the exact unedited logo). No GitHub upload/publish in this share.
 - Runtime-dependent enforcement (live freeze, notification interception,
   in-clone network/config/lite behaviour, per-clone battery/RAM) waits
   for that engine and its on-device isolation proof.
-- Intruder photo capture is a logging hook until the permission +
-  capture screen is wired and tested on device.
+- Intruder selfie is implemented but NOT device-tested in this share
+  (no JDK/Android SDK/device here): reviewer must test enable → deny,
+  enable → grant → wrong PIN photo + log, biometric failure photo,
+  no-front-camera path, and photo view/delete on a real device.
+- UI polish in this share: app-like clone cards with badge-color initial,
+  favorite/frozen/guest/hidden/lite/group/last-used tags, All/Favorites/
+  Recent/Groups filters, search, Settings entry (privacy notice, camera
+  permission status, hidden clones, about), empty states, professional
+  English, real data only, logo untouched.
 
 ## Verification
 
 - Static checks run at packaging: file inventory, secret/ad/popunder
   grep, zip content listing (results in the delivery message).
-- Unit tests added: PIN hash, network policy, version compare,
-  backup round-trip + zip-slip, usage limit, profile JSON round-trip,
-  plus the existing isolation-path tests.
-- Build check: no JDK/Android SDK in the packaging environment, so
-  `assembleDebug` and unit tests were not executed here; CI/reviewer
-  build is required before any release claim.
+- Unit tests: PIN hash, network policy, version compare, backup
+  round-trip + zip-slip, usage limit, profile JSON round-trip, isolation
+  paths, plus new intruder log/photo-name formatting tests.
+- Build check: no JDK/Android SDK in this environment (`java` not found),
+  so `assembleDebug` and unit tests were NOT executed here for v0.4.0;
+  reviewer CI build + device test required before any release claim.
+  No new dependencies were added (Camera2 is framework API).
