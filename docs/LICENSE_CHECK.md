@@ -28,3 +28,7 @@ exact version/commit considered, for:
 
 No engine is named as chosen here, and none should be merged until the
 four checks above are recorded with links and dates.
+
+## NewBlackbox spike 2027-01-02
+
+Pinned `89b59836c66f173756a4ae258cf379a957649820`: root LICENSE Apache-2.0 (Copyright 2022 BlackBox per README), no NOTICE file, only 1 LICENSE file in repo; Dobby/xDL/FreeReflection/black-reflection/compiler licenses not in-tree. **HOLD integration, no vendored code.** Full evidence: `docs/NEWBLACKBOX_SPIKE_EVIDENCE.md`.
