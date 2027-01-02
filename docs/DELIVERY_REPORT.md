@@ -92,3 +92,4 @@ places the exact unedited logo). No GitHub upload/publish in this share.
   so `assembleDebug` and unit tests were NOT executed here for v0.4.0;
   reviewer CI build + device test required before any release claim.
   No new dependencies were added (Camera2 is framework API).
+
