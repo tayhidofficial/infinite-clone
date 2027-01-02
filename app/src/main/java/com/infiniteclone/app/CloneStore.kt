@@ -49,6 +49,38 @@ class CloneStore(context: Context) {
 
     fun storageBytes(cloneId: String): Long = paths.treeSizeBytes(cloneId)
 
+    fun update(cloneId: String, transform: (CloneProfile) -> CloneProfile): CloneProfile? {
+        val updated = list().map { if (it.id == cloneId) transform(it) else it }
+        save(updated)
+        return updated.firstOrNull { it.id == cloneId }
+    }
+
+    fun clearCache(cloneId: String) {
+        paths.resolveInside(cloneId, "cache").deleteRecursively()
+        paths.resolveInside(cloneId, "cache").mkdirs()
+    }
+
+    fun clearData(cloneId: String) {
+        paths.deleteTree(cloneId)
+        paths.createTree(cloneId)
+    }
+
+    fun exportBackup(): String {
+        val array = JSONArray()
+        list().forEach { array.put(it.toJson()) }
+        return array.toString()
+    }
+
+    fun importBackup(json: String): Int {
+        val array = JSONArray(json)
+        val existing = list().map { it.id }.toSet()
+        val imported = List(array.length()) { CloneProfile.fromJson(array.getJSONObject(it)) }
+            .filterNot { it.id in existing }
+        imported.forEach { paths.createTree(it.id) }
+        save(list() + imported)
+        return imported.size
+    }
+
     private fun save(profiles: List<CloneProfile>) {
         val array = JSONArray()
         profiles.forEach { array.put(it.toJson()) }
