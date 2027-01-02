@@ -23,7 +23,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: CloneStore
     private lateinit var listView: ListView
     private var clones: List<CloneProfile> = emptyList()
-    private var query: String = ""
+    private var searchQuery: String = ""
     private var showHidden: Boolean = false
     private var pendingBackupClone: CloneProfile? = null
     private var pendingRestoreClone: CloneProfile? = null
@@ -39,7 +39,7 @@ class MainActivity : AppCompatActivity() {
             setOnQueryTextListener(object : SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(text: String?) = true
                 override fun onQueryTextChange(text: String?): Boolean {
-                    query = text.orEmpty()
+                    searchQuery = text.orEmpty()
                     refresh()
                     return true
                 }
@@ -53,7 +53,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
-        clones = store.search(query, includeHidden = showHidden)
+        clones = store.search(searchQuery, includeHidden = showHidden)
         val labels = clones.map { clone ->
             val badges = buildString {
                 if (clone.favorite) append(" ★")
