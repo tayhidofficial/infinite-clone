@@ -37,7 +37,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: CloneStore
     private lateinit var content: LinearLayout
     private var clones: List<CloneProfile> = emptyList()
-    private var query: String = ""
+    private var searchQuery: String = ""
     private var showHidden: Boolean = false
     private var filter: Filter = Filter.ALL
     private var selectedGroup: String? = null
@@ -84,7 +84,7 @@ class MainActivity : AppCompatActivity() {
             setOnQueryTextListener(object : SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(text: String?) = true
                 override fun onQueryTextChange(text: String?): Boolean {
-                    query = text.orEmpty()
+                    searchQuery = text.orEmpty()
                     refresh()
                     return true
                 }
@@ -123,7 +123,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun visibleClones(): List<CloneProfile> {
-        var result = store.search(query, includeHidden = showHidden)
+        var result = store.search(searchQuery, includeHidden = showHidden)
         selectedGroup?.let { group -> result = result.filter { it.group == group } }
         result = when (filter) {
             Filter.ALL -> result
